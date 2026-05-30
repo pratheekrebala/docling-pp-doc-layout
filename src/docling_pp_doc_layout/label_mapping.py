@@ -12,23 +12,27 @@ from docling_core.types.doc import DocItemLabel
 LABEL_MAP: dict[str, DocItemLabel] = {
     "abstract": DocItemLabel.TEXT,
     "algorithm": DocItemLabel.CODE,
-    "aside_text": DocItemLabel.TEXT,
-    "chart": DocItemLabel.PICTURE,
-    "content": DocItemLabel.TEXT,
+    "aside_text": DocItemLabel.PAGE_FOOTER,        # changed: furniture
+    "chart": DocItemLabel.PICTURE,                  # no CHART in this docling version
+    "content": DocItemLabel.DOCUMENT_INDEX,         # changed: TOC blocks
+    "display_formula": DocItemLabel.FORMULA,        # new
     "doc_title": DocItemLabel.TITLE,
     "figure_title": DocItemLabel.CAPTION,
     "footer": DocItemLabel.PAGE_FOOTER,
+    "footer_image": DocItemLabel.PICTURE,           # new
     "footnote": DocItemLabel.FOOTNOTE,
-    "formula": DocItemLabel.FORMULA,
     "formula_number": DocItemLabel.TEXT,
     "header": DocItemLabel.PAGE_HEADER,
+    "header_image": DocItemLabel.PICTURE,           # new
     "image": DocItemLabel.PICTURE,
-    "number": DocItemLabel.TEXT,
+    "inline_formula": DocItemLabel.FORMULA,         # new
+    "number": DocItemLabel.PAGE_FOOTER,             # changed: page numbers are furniture
     "paragraph_title": DocItemLabel.SECTION_HEADER,
-    "reference": DocItemLabel.TEXT,
-    "reference_content": DocItemLabel.TEXT,
+    "reference": DocItemLabel.LIST_ITEM,            # changed: bibliography entries
+    "reference_content": DocItemLabel.LIST_ITEM,    # changed
     "seal": DocItemLabel.PICTURE,
     "table": DocItemLabel.TABLE,
     "text": DocItemLabel.TEXT,
+    "vertical_text": DocItemLabel.TEXT,             # new
     "vision_footnote": DocItemLabel.FOOTNOTE,
 }
