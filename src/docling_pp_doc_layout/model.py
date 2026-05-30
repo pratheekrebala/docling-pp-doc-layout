@@ -35,6 +35,12 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+_DTYPE_MAP: dict[str, torch.dtype] = {
+    "fp32": torch.float32,
+    "fp16": torch.float16,
+    "bf16": torch.bfloat16,
+}
+
 
 class PPDocLayoutV3Model(BaseLayoutModel):
     """Layout engine using PP-DocLayout-V3 via HuggingFace transformers."""
@@ -60,14 +66,48 @@ class PPDocLayoutV3Model(BaseLayoutModel):
 
         self._image_processor = AutoImageProcessor.from_pretrained(
             options.model_name,
+            backend="torchvision"
         )
         self._model = AutoModelForObjectDetection.from_pretrained(
             options.model_name,
         ).to(self._device)
         self._model.eval()
 
+        self._autocast_device_type = "cuda" if "cuda" in self._device else ("mps" if "mps" in self._device else "cpu")
+        self._autocast_dtype = _DTYPE_MAP.get(options.inference_dtype, torch.float32)
+        self._use_autocast = self._autocast_dtype is not torch.float32 and (
+            self._autocast_device_type == "cuda"
+            or (self._autocast_device_type == "cpu" and self._autocast_dtype is torch.bfloat16)
+        )
+        if options.inference_dtype != "fp32" and not self._use_autocast:
+            logger.warning(
+                "inference_dtype=%s not supported on device_type=%s; falling back to fp32",
+                options.inference_dtype,
+                self._autocast_device_type,
+            )
+
         self._id2label: dict[int, str] = self._model.config.id2label
-        logger.info("PP-DocLayout-V3 model loaded successfully")
+
+        if options.use_torch_compile:
+            # Raise Dynamo's shape-variant cache above the default of 8 so
+            # tail-batch sizes (1..batch_size-1) don't exhaust the cache and
+            # silently fall back to eager mode mid-job.
+            from torch import _dynamo  # noqa: PLC0415
+
+            required_cache = max(self.options.batch_size, 16)
+            if _dynamo.config.cache_size_limit < required_cache:
+                _dynamo.config.cache_size_limit = required_cache
+            try:
+                self._model = torch.compile(self._model)
+                logger.info("torch.compile applied to PP-DocLayout-V3 model")
+            except Exception:
+                logger.exception("torch.compile failed; falling back to eager mode")
+        logger.info(
+            "PP-DocLayout-V3 model loaded successfully (autocast=%s, dtype=%s, compiled=%s)",
+            self._use_autocast,
+            options.inference_dtype,
+            options.use_torch_compile,
+        )
 
     @classmethod
     def get_options_type(cls) -> type[BaseLayoutOptions]:
@@ -83,11 +123,15 @@ class PPDocLayoutV3Model(BaseLayoutModel):
         Returns a list (per image) of lists of detection dicts with keys
         ``label``, ``confidence``, ``l``, ``t``, ``r``, ``b``.
         """
-        inputs = self._image_processor(images=images, return_tensors="pt")
-        inputs = {k: v.to(self._device) for k, v in inputs.items()}
+        inputs = self._image_processor(images=images, return_tensors="pt", device=self._device)
+        #inputs = {k: v.to(self._device) for k, v in inputs.items()}
 
-        with torch.no_grad():
-            outputs = self._model(**inputs)
+        with torch.inference_mode():
+            if self._use_autocast:
+                with torch.autocast(device_type=self._autocast_device_type, dtype=self._autocast_dtype):
+                    outputs = self._model(**inputs)
+            else:
+                outputs = self._model(**inputs)
 
         target_sizes = [img.size[::-1] for img in images]  # (height, width)
         results = self._image_processor.post_process_object_detection(

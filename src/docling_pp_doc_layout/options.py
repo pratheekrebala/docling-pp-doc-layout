@@ -45,6 +45,14 @@ class PPDocLayoutV3Options(LayoutOptions):
             Falls back to the ``PP_DOC_LAYOUT_KEEP_EMPTY_CLUSTERS`` env var.
         skip_cell_assignment: Skip table-cell assignment during layout analysis.
             Falls back to the ``PP_DOC_LAYOUT_SKIP_CELL_ASSIGNMENT`` env var.
+        inference_dtype: Compute dtype for the forward pass — ``"fp32"`` (default,
+            preserves prior behavior), ``"fp16"``, or ``"bf16"``. Half-precision
+            modes are applied via ``torch.autocast`` and only take effect on
+            devices that support them (CUDA for fp16/bf16, CPU for bf16).
+            Falls back to the ``PP_DOC_LAYOUT_INFERENCE_DTYPE`` env var.
+        use_torch_compile: If ``True``, wrap the loaded model with
+            ``torch.compile`` after load. Falls back to eager mode if compilation
+            raises. Falls back to the ``PP_DOC_LAYOUT_USE_TORCH_COMPILE`` env var.
     """
 
     kind: ClassVar[Literal["ppdoclayout-v3"]] = "ppdoclayout-v3"
@@ -96,6 +104,27 @@ class PPDocLayoutV3Options(LayoutOptions):
             )
         ),
     ] = Field(default_factory=lambda: _parse_bool(os.environ.get("PP_DOC_LAYOUT_KEEP_EMPTY_CLUSTERS", "false")))
+
+    inference_dtype: Annotated[
+        Literal["fp32", "fp16", "bf16"],
+        Field(
+            description=(
+                "Compute dtype for the model forward pass: 'fp32', 'fp16', or 'bf16'. "
+                "Half precision is applied via torch.autocast. "
+                "Falls back to PP_DOC_LAYOUT_INFERENCE_DTYPE env var."
+            )
+        ),
+    ] = Field(default_factory=lambda: os.environ.get("PP_DOC_LAYOUT_INFERENCE_DTYPE", "fp32"))  # type: ignore[arg-type]
+
+    use_torch_compile: Annotated[
+        bool,
+        Field(
+            description=(
+                "Wrap the loaded model with torch.compile after load, falling back to "
+                "eager on failure. Falls back to PP_DOC_LAYOUT_USE_TORCH_COMPILE env var."
+            )
+        ),
+    ] = Field(default_factory=lambda: _parse_bool(os.environ.get("PP_DOC_LAYOUT_USE_TORCH_COMPILE", "false")))
 
     skip_cell_assignment: Annotated[
         bool,
